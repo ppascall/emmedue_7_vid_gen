@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    image: emmedue7-video-generator
+    ports:
+      - "8080:8080"
+    volumes:
+      # Uploads and rendered videos. Download them from the web UI, or copy them out with:
+      #   docker compose cp app:/data/jobs ./exported
+      - emmedue7-data:/data
+    environment:
+      # Number of videos rendered at the same time. Rendering already uses all CPU cores.
+      RENDER_CONCURRENCY: "1"
+    restart: unless-stopped
+
+volumes:
+  emmedue7-data:

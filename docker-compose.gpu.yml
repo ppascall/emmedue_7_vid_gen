@@ -1,0 +1,12 @@
+# Optional: use an Intel/AMD GPU (Mesa) instead of CPU software rendering.
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# The container user must be allowed to open /dev/dri/renderD128; set RENDER_GID to the
+# group id of that device on the host:  stat -c '%g' /dev/dri/renderD128
+services:
+  app:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-109}"
+    environment:
+      LIBGL_ALWAYS_SOFTWARE: "0"

@@ -1,0 +1,8 @@
+### IDEA
+Hey I am working on a project for the website emmedue7.it. The idea is updating the website and making it more modern but with that comes a new visual style and also new content. The concept of emmedue7 is this old lady from Treviso who speaks to god, she is italian, but the site has also her stuff in English. Right now the website is a collection of text and youtube videos where there are subtitles burnt into the video. But its all kind of weak. What I want to do with this program is make content based off pure text. Now as you can see there is interactive-physarum, I want you to use that to create a background. And then have text be put over it in some way or another.
+
+### CONSTRUCT
+What I need you to do is start off getting the interactive-physarum running and removing any visible UI elements. Then find a way to to export it to video. Next I need you to create a web frontend wherein you can enter text to have a video generated of. What I want it to do is ask for a Title, main text, tweaking of the visualizer (interactive-physarum). You can check EXAMPLE.txt to see what the texts look like. After that I want you to add the text above the video in a subsequent manner so it is a finished video. I want you to use this color scheme #c4b25e & #ede8ce and font 'Roboto', sans-serif make it look semi stylish.
+
+### TECHNICAL
+This project must be docker ready so that it can be run on different platforms. For the UI I was thinking maybe something like React to make it scalable and easily responsive and stuff. Regarding the rest I trust you to figure it out. Make sure you create adequite documentation so that I can figure out how to get everything up and running.
