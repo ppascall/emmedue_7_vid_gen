@@ -21,8 +21,11 @@ RUN npm run build
 # ---- 3. runtime ----
 FROM node:22-bookworm-slim
 # Mesa provides the software OpenGL (llvmpipe) used when no GPU is passed through.
+# The fonts are the families offered for the title and text (keep in sync with backend/src/fonts.js).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ffmpeg fonts-roboto fontconfig \
+      ffmpeg fontconfig \
+      fonts-roboto fonts-open-sans fonts-lato fonts-inter fonts-quicksand fonts-comfortaa \
+      fonts-cantarell fonts-ebgaramond fonts-dejavu-core fonts-liberation \
       libepoxy0 libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libgbm1 \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
@@ -31,6 +34,7 @@ WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY backend/src ./src
+COPY backend/config ./config
 
 COPY --from=renderer-build /src/build/physarum-render /app/renderer/physarum-render
 COPY renderer/shaders /app/renderer/shaders

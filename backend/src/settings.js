@@ -1,6 +1,8 @@
 // Single source of truth for job settings: defaults, limits and validation.
 // The frontend fetches /api/options so that it never duplicates these values.
 
+import { DEFAULT_FONT, fontIds } from './fonts.js';
+
 export const FORMATS = {
   '1280x720': { width: 1280, height: 720, label: '1280×720 (16:9)' },
   '1920x1080': { width: 1920, height: 1080, label: '1920×1080 (16:9, Full HD)' },
@@ -29,6 +31,13 @@ export const COLOR_MODES = [
   { id: 9, label: 'Green' },
 ];
 
+export const BACKGROUNDS = ['physarum', 'ai'];
+
+// Gemini video output sizes (see README); 1080p is upscaled by the API.
+export const AI_RESOLUTIONS = ['360p', '720p', '1080p'];
+export const AI_DURATION = { min: 3, max: 15 };
+export const MAX_AI_PROMPT_LENGTH = 4000;
+
 export const POINT_COUNT = 22; // A..V
 
 export const FPS = 30;
@@ -41,6 +50,15 @@ export const DEFAULTS = {
   format: '1280x720',
   quality: 'draft',
   seed: 1,
+
+  // background: the physarum simulation or a looped AI clip from Gemini
+  background: 'physarum',
+  blur: 0, // gaussian blur of the background, in pixels at 720p (0 = off)
+  aiPrompt: '', // empty = the prompt saved in ai-video.json
+  aiModel: '', // empty = the model saved in ai-video.json
+  aiDuration: 10, // seconds of the generated clip, which is looped to the video length
+  aiResolution: '720p',
+  aiVariant: 1, // changing it forces a new clip for the same prompt
 
   // visualizer
   colorMode: 10,
@@ -67,10 +85,19 @@ export const DEFAULTS = {
   leadIn: 2,
   outro: 3,
   fontScale: 1,
+
+  // text look
+  bodyFont: DEFAULT_FONT,
+  bodyColor: '#ede8ce',
+  titleFont: DEFAULT_FONT,
+  titleColor: '#c4b25e',
 };
 
 const RANGES = {
   seed: [0, 2 ** 31 - 1, true],
+  blur: [0, 20],
+  aiDuration: [AI_DURATION.min, AI_DURATION.max, true],
+  aiVariant: [0, 1_000_000, true],
   colorMode: [0, 10, true],
   penPoint: [0, POINT_COUNT - 1, true],
   bgPoint: [0, POINT_COUNT - 1, true],
@@ -96,6 +123,8 @@ const RANGES = {
 };
 
 export const MAX_TEXT_LENGTH = 200_000;
+export const MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export class ValidationError extends Error {}
 
@@ -116,6 +145,22 @@ export function normalizeSettings(input = {}) {
 
   if (!FORMATS[s.format]) throw new ValidationError(`unknown format ${s.format}`);
   if (!QUALITIES[s.quality]) throw new ValidationError(`unknown quality ${s.quality}`);
+  if (!BACKGROUNDS.includes(s.background)) throw new ValidationError(`unknown background ${s.background}`);
+  if (!AI_RESOLUTIONS.includes(s.aiResolution)) throw new ValidationError(`unknown AI resolution ${s.aiResolution}`);
+
+  for (const key of ['aiPrompt', 'aiModel', 'bodyFont', 'titleFont', 'bodyColor', 'titleColor']) {
+    if (typeof s[key] !== 'string') throw new ValidationError(`${key} must be a string`);
+  }
+  s.aiPrompt = s.aiPrompt.replace(/\r\n?/g, '\n').trim();
+  if (s.aiPrompt.length > MAX_AI_PROMPT_LENGTH) throw new ValidationError(`AI prompt is too long (max ${MAX_AI_PROMPT_LENGTH} characters)`);
+  if (s.aiModel && !MODEL_RE.test(s.aiModel)) throw new ValidationError('invalid AI model name');
+  for (const key of ['bodyFont', 'titleFont']) {
+    if (!fontIds.includes(s[key])) throw new ValidationError(`unknown font ${s[key]}`);
+  }
+  for (const key of ['bodyColor', 'titleColor']) {
+    if (!COLOR_RE.test(s[key])) throw new ValidationError(`${key} must look like #c4b25e`);
+    s[key] = s[key].toLowerCase();
+  }
 
   for (const [key, [min, max, int]] of Object.entries(RANGES)) {
     const n = Number(s[key]);

@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { readAiConfig, resetAiConfig, withAiDefaults, writeAiConfig } from './aiconfig.js';
+import { availableFonts, fontFile, fontIds, loadInstalledFonts } from './fonts.js';
+import { aiAvailable, clipCached, clipOptionsFor } from './gemini.js';
 import { buildPlan } from './plan.js';
 import { cancelJob, createJob, DATA_DIR, deleteJob, getJob, initJobs, isValidId, listJobs, publicJob, videoPath } from './jobs.js';
 import { estimateSeconds, renderParams } from './render.js';
-import { COLOR_MODES, DEFAULTS, FORMATS, FPS, normalizeSettings, POINT_COUNT, QUALITIES, ValidationError } from './settings.js';
+import { AI_DURATION, AI_RESOLUTIONS, COLOR_MODES, DEFAULTS, FORMATS, FPS, normalizeSettings, POINT_COUNT, QUALITIES, ValidationError } from './settings.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const FRONTEND_DIST = process.env.FRONTEND_DIST || path.resolve('../frontend/dist');
@@ -23,9 +26,11 @@ app.use(express.json({ limit: '2mb' }));
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-function planSummary(settings, audioDuration, { preview = false } = {}) {
+async function planSummary(settings, audioDuration, { preview = false } = {}) {
   const plan = buildPlan(settings, audioDuration);
   const params = renderParams(settings, plan, { preview });
+  const ai = settings.background === 'ai';
+  const cached = ai && clipCached(clipOptionsFor(await withAiDefaults(settings), FORMATS[settings.format]));
   return {
     duration: plan.duration,
     textEnd: plan.textEnd,
@@ -33,8 +38,9 @@ function planSummary(settings, audioDuration, { preview = false } = {}) {
     words: plan.words,
     screens: plan.screens.map((s) => ({ kind: s.kind, start: s.start, end: s.end, lines: s.lines.map((l) => l.text) })),
     frames: params.frames,
-    simulation: { width: params.simW, height: params.simH, particles: params.particles, steps: params.steps },
-    estimatedRenderSeconds: estimateSeconds(params),
+    simulation: ai ? null : { width: params.simW, height: params.simH, particles: params.particles, steps: params.steps },
+    ai: ai ? { cached } : null,
+    estimatedRenderSeconds: estimateSeconds(params, { ai, cached }),
   };
 }
 
@@ -44,17 +50,35 @@ app.get('/api/options', (_req, res) => {
     formats: Object.entries(FORMATS).map(([id, f]) => ({ id, label: f.label })),
     qualities: Object.entries(QUALITIES).map(([id, q]) => ({ id, label: q.label })),
     colorModes: COLOR_MODES,
+    fonts: availableFonts().map(({ id, label, kind }) => ({ id, label, kind })),
+    ai: { available: aiAvailable(), resolutions: AI_RESOLUTIONS, minDuration: AI_DURATION.min, maxDuration: AI_DURATION.max },
     pointCount: POINT_COUNT,
     fps: FPS,
     cpus: os.cpus().length,
   });
 });
 
-app.post('/api/plan', (req, res) => {
-  const settings = normalizeSettings(req.body?.settings);
-  const audioDuration = Number(req.body?.audioDuration) > 0 ? Number(req.body.audioDuration) : null;
-  res.json(planSummary(settings, audioDuration));
+// Font files for the live text preview in the browser (only the curated families, never arbitrary paths).
+app.get('/api/fonts/:id/:weight', (req, res) => {
+  const { id, weight } = req.params;
+  const file = fontIds.includes(id) && (weight === 'regular' || weight === 'bold') ? fontFile(id, weight) : null;
+  if (!file) return res.status(404).json({ error: 'font not found' });
+  res.set('Cache-Control', 'public, max-age=86400').sendFile(file);
 });
+
+// The prompt/model of the AI background, stored as JSON so it can be edited in the UI (or by hand).
+app.get('/api/ai/config', wrap(async (_req, res) => res.json(await readAiConfig())));
+app.put('/api/ai/config', wrap(async (req, res) => res.json(await writeAiConfig({ prompt: req.body?.prompt }))));
+app.delete('/api/ai/config', wrap(async (_req, res) => res.json(await resetAiConfig())));
+
+app.post(
+  '/api/plan',
+  wrap(async (req, res) => {
+    const settings = normalizeSettings(req.body?.settings);
+    const audioDuration = Number(req.body?.audioDuration) > 0 ? Number(req.body.audioDuration) : null;
+    res.json(await planSummary(settings, audioDuration));
+  }),
+);
 
 app.get('/api/jobs', (_req, res) => res.json(listJobs()));
 
@@ -71,8 +95,9 @@ app.post(
       }
       const settings = normalizeSettings(raw);
       if (!settings.title && !settings.text.trim()) throw new ValidationError('enter a title or some text first');
+      if (settings.background === 'ai' && !aiAvailable()) throw new ValidationError('the AI background needs a Gemini API key: set GEMINI_API_KEY (see the README)');
       const kind = req.body.preview === '1' || req.body.preview === 'true' ? 'preview' : 'video';
-      const job = await createJob({ settings, kind, audio: req.file });
+      const job = await createJob({ settings: await withAiDefaults(settings), kind, audio: req.file });
       res.status(201).json(publicJob(job));
     } catch (e) {
       if (req.file) fs.rm(req.file.path, { force: true }, () => {});
@@ -135,5 +160,6 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'internal error' });
 });
 
+await loadInstalledFonts();
 await initJobs();
 app.listen(PORT, () => console.log(`emmedue7 video generator listening on http://0.0.0.0:${PORT}`));

@@ -1,12 +1,15 @@
 // Generates an ASS subtitle file (burned in by ffmpeg/libass) from a plan.
-// Colours are BGR in ASS: #ede8ce -> &H00CEE8ED, #c4b25e -> &H005EB2C4.
 
-const CREAM = '&H00CEE8ED';
-const GOLD = '&H005EB2C4';
-const FONT = 'Roboto';
+import { fontById } from './fonts.js';
 
-const CHAR_W = 0.53; // average glyph width / font size for Roboto (mixed case)
-const CHAR_W_UPPER = 0.7; // uppercase with letter spacing
+// ASS colours are BGR: #ede8ce -> &H00CEE8ED.
+export function assColor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => hex.slice(i, i + 2).toUpperCase());
+  return `&H00${b}${g}${r}`;
+}
+
+const CHAR_W = 0.53; // average glyph width / font size for Roboto (mixed case); other fonts scale it by `w`
+const CHAR_W_UPPER = 0.7; // uppercase with letter spacing, scaled by `wu`
 
 function ts(sec) {
   const cs = Math.max(0, Math.round(sec * 100));
@@ -36,14 +39,14 @@ export function wrapText(text, maxChars) {
   return lines;
 }
 
-function layoutScreens(plan, width, height, fontScale) {
+function layoutScreens(plan, width, height, fontScale, charW) {
   const boxW = width * 0.84;
   const boxH = height * 0.78;
   let fs = Math.min(height * 0.05, width * 0.062) * fontScale;
   const LINE_H = 1.5;
 
   for (let guard = 0; guard < 40; guard++) {
-    const maxChars = Math.max(8, Math.floor(boxW / (fs * CHAR_W)));
+    const maxChars = Math.max(8, Math.floor(boxW / (fs * charW)));
     let fits = true;
     for (const sc of plan.screens) {
       if (sc.kind !== 'body') continue;
@@ -54,11 +57,18 @@ function layoutScreens(plan, width, height, fontScale) {
     if (fits || fs < 18) return { fs, maxChars, lineH: fs * LINE_H };
     fs *= 0.93;
   }
-  return { fs, maxChars: Math.floor(boxW / (fs * CHAR_W)), lineH: fs * LINE_H };
+  return { fs, maxChars: Math.floor(boxW / (fs * charW)), lineH: fs * LINE_H };
 }
 
-export function buildAss(plan, { width, height, fontScale = 1, fadeIn = 0.9, fadeOut = 1.1 }) {
-  const { fs, maxChars, lineH } = layoutScreens(plan, width, height, fontScale);
+export function buildAss(
+  plan,
+  { width, height, fontScale = 1, fadeIn = 0.9, fadeOut = 1.1, bodyFont = 'Roboto', titleFont = 'Roboto', bodyColor = '#ede8ce', titleColor = '#c4b25e' },
+) {
+  const body = fontById(bodyFont);
+  const title = fontById(titleFont);
+  const BODY = assColor(bodyColor);
+  const TITLE = assColor(titleColor);
+  const { fs, maxChars, lineH } = layoutScreens(plan, width, height, fontScale, CHAR_W * body.w);
   const titleFs = Math.round(fs * 1.35);
   const titleSpacing = Math.max(2, Math.round(titleFs * 0.12));
 
@@ -72,9 +82,9 @@ YCbCr Matrix: None
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Body,${FONT},${Math.round(fs)},${CREAM},${CREAM},&H00000000,&H88000000,0,0,0,0,100,100,0.4,0,1,0,${Math.max(2, Math.round(fs * 0.05))},5,0,0,0,1
-Style: Title,${FONT},${titleFs},${GOLD},${GOLD},&H00000000,&H88000000,-1,0,0,0,100,100,${titleSpacing},0,1,0,${Math.max(2, Math.round(fs * 0.06))},5,0,0,0,1
-Style: Rule,${FONT},20,${GOLD},${GOLD},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Body,${body.id},${Math.round(fs)},${BODY},${BODY},&H00000000,&H88000000,0,0,0,0,100,100,0.4,0,1,0,${Math.max(2, Math.round(fs * 0.05))},5,0,0,0,1
+Style: Title,${title.id},${titleFs},${TITLE},${TITLE},&H00000000,&H88000000,-1,0,0,0,100,100,${titleSpacing},0,1,0,${Math.max(2, Math.round(fs * 0.06))},5,0,0,0,1
+Style: Rule,${title.id},20,${TITLE},${TITLE},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -88,7 +98,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
   for (const sc of plan.screens) {
     if (sc.kind === 'title') {
-      const maxTitleChars = Math.max(6, Math.floor((width * 0.84) / (titleFs * CHAR_W_UPPER)));
+      const maxTitleChars = Math.max(6, Math.floor((width * 0.84) / (titleFs * CHAR_W_UPPER * title.wu)));
       const rows = wrapText(sc.lines[0].text.toUpperCase(), maxTitleChars);
       const titleLineH = titleFs * 1.3;
       const blockH = rows.length * titleLineH;

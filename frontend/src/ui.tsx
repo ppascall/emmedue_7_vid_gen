@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 export function formatDuration(sec: number): string {
   if (!Number.isFinite(sec)) return '–';
@@ -59,6 +59,65 @@ export function Slider({ label, value, min, max, step, onChange, hint, unit = ''
         <output>{shown}</output>
       </div>
     </Field>
+  );
+}
+
+const SWATCHES = ['#c4b25e', '#ede8ce', '#ffffff', '#f2d27a', '#e8a0a0', '#9fc5e8', '#a8c3a0', '#000000'];
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+
+  return (
+    <div className="field" role="group" aria-label={label}>
+      <span className="label">{label}</span>
+      <div className="colorfield">
+        <input className="picker" type="color" aria-label={`${label}: pick a colour`} value={value} onChange={(e) => onChange(e.target.value)} />
+        <input
+          type="text"
+          className="hex"
+          aria-label={`${label}: hex value`}
+          value={draft}
+          maxLength={7}
+          spellCheck={false}
+          aria-invalid={!HEX.test(draft)}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            setDraft(v);
+            if (HEX.test(v)) onChange(v.toLowerCase());
+          }}
+          onBlur={() => setDraft(value)}
+        />
+        <div className="swatches">
+          {SWATCHES.map((c) => (
+            <button key={c} type="button" className={`swatch ${c === value.toLowerCase() ? 'on' : ''}`} style={{ background: c }} aria-label={`Use ${c}`} title={c} onClick={() => onChange(c)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; disabled?: boolean; hint?: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} disabled={o.disabled} title={o.hint} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

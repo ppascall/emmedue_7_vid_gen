@@ -1,4 +1,4 @@
-import type { Job, Options, Plan, Settings } from './types';
+import type { AiConfig, Job, Options, Plan, Settings } from './types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -20,6 +20,12 @@ export const api = {
     }),
 
   jobs: () => request<Job[]>('/api/jobs'),
+
+  aiConfig: () => request<AiConfig>('/api/ai/config'),
+  saveAiConfig: (prompt: string) =>
+    request<AiConfig>('/api/ai/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) }),
+  resetAiConfig: () => request<AiConfig>('/api/ai/config', { method: 'DELETE' }),
+  fontUrl: (id: string, weight: 'regular' | 'bold') => `/api/fonts/${encodeURIComponent(id)}/${weight}`,
 
   createJob: (settings: Settings, audio: File | null, preview: boolean) => {
     const form = new FormData();

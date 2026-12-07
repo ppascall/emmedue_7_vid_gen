@@ -11,6 +11,8 @@ services:
     environment:
       # Number of videos rendered at the same time. Rendering already uses all CPU cores.
       RENDER_CONCURRENCY: "1"
+      # Optional, for the AI video background. Put it in a .env file next to this one (see .env.example).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     restart: unless-stopped
 
 volumes:

@@ -4,6 +4,13 @@ export interface Settings {
   format: string;
   quality: string;
   seed: number;
+  background: 'physarum' | 'ai';
+  blur: number;
+  aiPrompt: string;
+  aiModel: string;
+  aiDuration: number;
+  aiResolution: string;
+  aiVariant: number;
   colorMode: number;
   penPoint: number;
   bgPoint: number;
@@ -26,6 +33,21 @@ export interface Settings {
   leadIn: number;
   outro: number;
   fontScale: number;
+  bodyFont: string;
+  bodyColor: string;
+  titleFont: string;
+  titleColor: string;
+}
+
+export interface FontOption {
+  id: string;
+  label: string;
+  kind: 'sans-serif' | 'serif';
+}
+
+export interface AiConfig {
+  model: string;
+  prompt: string;
 }
 
 export interface Options {
@@ -33,6 +55,8 @@ export interface Options {
   formats: { id: string; label: string }[];
   qualities: { id: string; label: string }[];
   colorModes: { id: number; label: string }[];
+  fonts: FontOption[];
+  ai: { available: boolean; resolutions: string[]; minDuration: number; maxDuration: number };
   pointCount: number;
   fps: number;
   cpus: number;
@@ -52,7 +76,8 @@ export interface Plan {
   words: number;
   screens: PlanScreen[];
   frames: number;
-  simulation: { width: number; height: number; particles: number; steps: number };
+  simulation: { width: number; height: number; particles: number; steps: number } | null;
+  ai: { cached: boolean } | null;
   estimatedRenderSeconds: number;
 }
 
@@ -62,6 +87,7 @@ export interface Job {
   id: string;
   kind: 'video' | 'preview';
   status: JobStatus;
+  stage: 'ai' | 'render' | null;
   progress: number;
   createdAt: string;
   startedAt: string | null;

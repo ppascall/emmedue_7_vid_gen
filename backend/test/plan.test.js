@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildAss } from '../src/ass.js';
+import { assColor, buildAss } from '../src/ass.js';
 import { buildPlan, parseScreens } from '../src/plan.js';
 import { normalizeSettings, ValidationError } from '../src/settings.js';
 
@@ -66,4 +66,76 @@ test('ffmpeg arguments: audio is padded to the video length and frame count is n
   assert.ok(args.some((a) => a.includes('apad=whole_dur=')));
   assert.ok(!args.includes('-frames:v'));
   assert.equal(args[args.indexOf('-t') + 1], params.duration.toFixed(3));
+});
+
+test('blur is optional, scaled to the output height and applied before dimming and text', async () => {
+  const { ffmpegArgs, renderParams } = await import('../src/render.js');
+  const filtersOf = (settings, preview = false) => {
+    const params = renderParams(settings, buildPlan(settings), { preview });
+    const args = ffmpegArgs(settings, params, { assFile: '/tmp/x.ass', outFile: '/tmp/o.mp4' });
+    return args[args.indexOf('-vf') + 1];
+  };
+  const off = normalizeSettings({ title: 'T', blur: 0 });
+  assert.ok(!filtersOf(off).includes('gblur'));
+  const on = normalizeSettings({ title: 'T', blur: 10 });
+  const full = filtersOf(on);
+  // 10 px at 720p: shrunk by 3, blurred with sigma 10/3 and scaled back to 1280x720
+  assert.match(full, /scale=426:240:flags=area,gblur=sigma=3\.33:steps=2,scale=1280:720:flags=bicubic/);
+  assert.match(filtersOf(normalizeSettings({ title: 'T', blur: 4 })), /gblur=sigma=4\.00:steps=2/); // small blurs run at full size
+  assert.match(filtersOf(on, true), /gblur=sigma=5\.00/); // the 640x360 preview keeps the same look
+  assert.ok(full.indexOf('gblur') < full.indexOf('lutrgb') && full.indexOf('lutrgb') < full.indexOf('ass='));
+  assert.equal(normalizeSettings({ blur: 99 }).blur, 20);
+  assert.equal(normalizeSettings({ blur: -3 }).blur, 0);
+});
+
+test('fonts and colours: validated, normalised and written to the ASS styles', () => {
+  const s = normalizeSettings({ title: 'T', text: 'a line', bodyFont: 'EB Garamond', titleFont: 'Lato', bodyColor: '#FFFFFF', titleColor: '#12ab34' });
+  assert.equal(s.bodyColor, '#ffffff');
+  const ass = buildAss(buildPlan(s), { width: 1280, height: 720, ...s });
+  assert.match(ass, /^Style: Body,EB Garamond,\d+,&H00FFFFFF,/m);
+  assert.match(ass, /^Style: Title,Lato,\d+,&H0034AB12,/m);
+  assert.match(ass, /^Style: Rule,Lato,20,&H0034AB12,/m);
+  assert.equal(assColor('#c4b25e'), '&H005EB2C4');
+  assert.throws(() => normalizeSettings({ bodyFont: 'Comic Sans' }), ValidationError);
+  assert.throws(() => normalizeSettings({ titleFont: 'Roboto,Evil' }), ValidationError);
+  assert.throws(() => normalizeSettings({ bodyColor: 'red' }), ValidationError);
+  assert.throws(() => normalizeSettings({ titleColor: '#12345' }), ValidationError);
+  assert.throws(() => normalizeSettings({ titleColor: { a: 1 } }), ValidationError);
+  const d = normalizeSettings({});
+  assert.deepEqual([d.bodyFont, d.titleFont, d.bodyColor, d.titleColor], ['Roboto', 'Roboto', '#ede8ce', '#c4b25e']);
+});
+
+test('wider fonts wrap earlier than narrow ones', () => {
+  const text = 'the quick brown fox jumps over the lazy dog and keeps running through the whole wide world';
+  const rowsFor = (bodyFont) => {
+    const s = normalizeSettings({ text, bodyFont });
+    const ass = buildAss(buildPlan(s), { width: 1280, height: 720, ...s });
+    return ass.split('\n').filter((l) => l.startsWith('Dialogue:')).length;
+  };
+  assert.ok(rowsFor('DejaVu Serif') >= rowsFor('EB Garamond'));
+});
+
+test('AI background settings are validated', async () => {
+  const s = normalizeSettings({ background: 'ai', aiDuration: 40, aiResolution: '1080p', aiPrompt: '  hello  ' });
+  assert.equal(s.aiDuration, 15);
+  assert.equal(s.aiPrompt, 'hello');
+  assert.throws(() => normalizeSettings({ background: 'video' }), ValidationError);
+  assert.throws(() => normalizeSettings({ aiResolution: '8k' }), ValidationError);
+  assert.throws(() => normalizeSettings({ aiModel: 'bad model/../' }), ValidationError);
+  assert.throws(() => normalizeSettings({ aiPrompt: 'x'.repeat(4001) }), ValidationError);
+
+  const { ffmpegArgs, loopArgs, renderParams } = await import('../src/render.js');
+  const plan = buildPlan(s);
+  const params = renderParams(s, plan);
+  assert.equal(params.steps, 0);
+  const args = ffmpegArgs(s, params, { assFile: '/tmp/x.ass', outFile: '/tmp/o.mp4', loopFile: '/tmp/loop.mp4' });
+  assert.ok(args.includes('-stream_loop'));
+  assert.ok(!args.includes('rawvideo'));
+  assert.ok(!args[args.indexOf('-vf') + 1].includes('crop='), 'the loop is already cropped and scaled');
+  assert.match(args[args.indexOf('-vf') + 1], /lutyuv=/);
+  assert.equal(args[args.indexOf('-t') + 1], params.duration.toFixed(3));
+
+  const loop = loopArgs({ clipFile: '/tmp/c.mp4', clipDuration: 8, outFile: '/tmp/loop.mp4', params });
+  assert.ok(loop.includes('-an'));
+  assert.match(loop.join(' '), /xfade=transition=fade:duration=1\.500:offset=0/);
 });

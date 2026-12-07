@@ -3,9 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { buildPlan } from './plan.js';
+import { DATA_DIR } from './paths.js';
 import { getCalibration, modelSecondsPerStep, probeDuration, renderJob, renderParams, setCalibration } from './render.js';
 
-export const DATA_DIR = process.env.DATA_DIR || path.resolve('../data');
+export { DATA_DIR };
 const JOBS_DIR = path.join(DATA_DIR, 'jobs');
 const CALIBRATION_FILE = path.join(DATA_DIR, 'calibration.json');
 const CONCURRENCY = Math.max(1, Number(process.env.RENDER_CONCURRENCY) || 1);
@@ -94,6 +95,7 @@ export async function createJob({ settings, kind, audio }) {
     id,
     kind,
     status: 'queued',
+    stage: null, // 'ai' while Gemini generates the clip, 'render' while encoding
     progress: 0,
     createdAt: new Date().toISOString(),
     startedAt: null,
@@ -144,6 +146,10 @@ async function run(job) {
       audioDuration: job.audioDuration,
       preview: job.kind === 'preview',
       signal: ctrl.signal,
+      onStage: (stage) => {
+        job.stage = stage;
+        job.progress = 0;
+      },
       onProgress: (p) => {
         job.progress = p;
         if (Date.now() - lastSaved > 5000) {
@@ -160,6 +166,7 @@ async function run(job) {
     job.error = e.cancelled ? null : e.message;
   } finally {
     controllers.delete(job.id);
+    job.stage = null;
     job.finishedAt = new Date().toISOString();
     await persist(job).catch(() => {});
   }

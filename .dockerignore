@@ -3,6 +3,8 @@ node_modules
 **/dist
 **/build
 data
+.env
+.env.*
 .git
 interactive-physarum
 EXAMPLE.txt

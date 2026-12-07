@@ -81,11 +81,12 @@ export function JobList({ jobs, selectedId, onSelect, onChanged }: Props) {
               <span className={`status ${job.status}`}>{STATUS_LABEL[job.status]}</span>
               <span>{formatDuration(job.duration)}</span>
               {job.hasAudio && job.kind === 'video' && <span>♪</span>}
+              {job.status === 'running' && job.stage === 'ai' && <span>generating AI clip…</span>}
               {eta(job) && <span>{eta(job)}</span>}
             </span>
           </button>
           {ACTIVE.has(job.status) && (
-            <div className="progress">
+            <div className={`progress ${job.status === 'running' && job.stage === 'ai' ? 'indeterminate' : ''}`}>
               <div style={{ width: `${Math.round(job.progress * 100)}%` }} />
             </div>
           )}
